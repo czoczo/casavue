@@ -35,10 +35,26 @@ func initHttpServer() {
 
 	// Start the HTTP server
 	log.Info("Server is running on ", addr)
-	err := http.ListenAndServe(addr, nil)
+	err := http.ListenAndServe(addr, securityHeaders(http.DefaultServeMux))
 	if err != nil {
 		log.Fatal("Error starting server: ", err)
 	}
+}
+
+// securityHeaders sets the headers every response carries. The dashboard names and links
+// to the internal services it watches, so it must not be framed nor sniffed as anything
+// else than it is, and only code it was built of may run in it.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// the icons of the items are fetched by the browser from the item's own origin,
+		// so img-src cannot be narrowed down to this server
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src * data:; connect-src 'self'; "+
+			"script-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
 }
 
 func entriesApiHandler(w http.ResponseWriter, r *http.Request) {
