@@ -2,6 +2,24 @@
 
 [ Application Changelog ] | [ [Helm Chart Changelog](./deployment/helm/CHANGELOG.md) ]
 
+## 0.1.5
+- App:
+  - Every answer carries a `Content-Security-Policy` (`default-src 'self'`, images and icons from any origin), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`, so the dashboard cannot be framed and injected markup has no way to load.
+- WebUI:
+  - `customization.logo` is no longer inserted with `v-html`: the own logo is an `<img>`, so a `logo.svg` coming through the API cannot run scripts in the dashboard.
+  - The settings panel is a native `<dialog>`: the page behind it is blocked, the focus stays inside, `Esc` closes it and the focus returns to the button which opened it.
+  - The brush opening the settings and the show/hide-all buttons are real buttons with names, and the status icons of an item are named (`Site unavailable`, `No TLS encryption`, `Invalid TLS certificate`, `Status unknown`) instead of being colour only.
+  - The keyboard focus is visible again (a global `input:focus { outline: none }` was removed), the sliders and both checkboxes of the settings have labels and the native controls follow the theme (`color-scheme`, `accent-color`).
+  - A collapsed namespace uses the `hidden` attribute: its links were invisible but still in the tab order before.
+  - The dashboard does not poll while its tab is in the background, waits for a finished round before starting the next one and checks all items in parallel (one status round of 39 items: 1.4 s -> 6 ms); its timer is stopped when the component goes away.
+  - The `@import` of Archivo Black from Google Fonts is gone, the heading is a heavy system font: no third party stylesheet blocks the first paint. The heading looks slightly different than before.
+  - The dashboard does not scroll sideways inside its own box between 481px and 504px of width anymore.
+  - Item icons have an empty `alt` (their name stands next to them), are loaded lazily and decoded async.
+  - `<html lang="en">` is set, the dead `X-UA-Compatible` meta is gone and the `theme-color` of the tab follows the theme color of the dashboard.
+  - `prefers-reduced-motion` is respected: the transitions of the dashboard are switched off then.
+  - The CSS of the icons ships inside the bundle instead of being injected at runtime, which the Content-Security-Policy refuses.
+  - Dead code removed: `--theme-color-lowest` which was never defined, an `apiBaseUrl` with equal branches, an unused `staticMode`, `location.reload(true)`, commented out experiments; the `beforeinstallprompt` listener is removed when the install prompt goes away.
+
 ## 0.1.4
 - App:
   - Fixed process crash when the dashboard API read items while they were updated.
