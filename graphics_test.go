@@ -81,6 +81,7 @@ func TestLogoSvg(t *testing.T) {
 // color is checked along the way.
 func TestLogoSvgs(t *testing.T) {
 	b64 := func(svg string) string { return base64.StdEncoding.EncodeToString([]byte(svg)) }
+	config.Customization.Colors.Theme = "#e0f3ff"
 
 	mainLogo, smallLogo := logoSvgs(Customization{})
 	for _, svg := range []string{mainLogo, smallLogo} {
@@ -92,9 +93,32 @@ func TestLogoSvgs(t *testing.T) {
 		t.Error("logo.svg and logo_small.svg must be different files")
 	}
 
-	mainLogo, smallLogo = logoSvgs(Customization{Logo: b64("<svg>main</svg>")})
-	if mainLogo != "<svg>main</svg>" || smallLogo != "<svg>main</svg>" {
+	override := `<svg viewBox="0 0 100 100"><path fill="` + logoSvgColor + `" d="M10 10h80v80h-80z"/></svg>`
+	mainLogo, smallLogo = logoSvgs(Customization{Logo: b64(override)})
+	if mainLogo != shrinkLogoSvg(override) || smallLogo != shrinkLogoSvg(override) {
 		t.Errorf("favicons have to be generated from an overriding logo: %q, %q", mainLogo, smallLogo)
+	}
+}
+
+// A logo made of what the rasterizer does not draw - SVG text above all - would give
+// icons of nothing but the theme color, so it does not reach the icons.
+func TestLogoSvgsRefusesWhatIsNotDrawn(t *testing.T) {
+	b64 := func(svg string) string { return base64.StdEncoding.EncodeToString([]byte(svg)) }
+	config.Customization.Colors.Theme = "#e0f3ff"
+
+	text := `<svg viewBox="0 0 100 100"><text x="10" y="50" font-size="30" fill="` + logoSvgColor + `">LO</text></svg>`
+	if ink := drawnPixels(shrinkLogoSvg(text), logoProbeSide); ink >= minLogoInk {
+		t.Fatalf("SVG text is expected not to be drawn, got %d pixels of ink", ink)
+	}
+
+	mainLogo, smallLogo := logoSvgs(Customization{Logo: b64(text)})
+	if mainLogo == shrinkLogoSvg(text) {
+		t.Error("a logo which paints nothing must not become the PWA icon")
+	}
+	for _, svg := range []string{mainLogo, smallLogo} {
+		if !strings.Contains(svg, `fill="`+logoSvgColor+`"`) {
+			t.Error("the icons fall back to the logo of CasaVue, which has to be repainted")
+		}
 	}
 }
 

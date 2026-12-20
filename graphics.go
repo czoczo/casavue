@@ -253,14 +253,54 @@ func readSvgFile(svgPath string) string {
 	return string(svg)
 }
 
+// logoProbeSide and minLogoInk are the probe an overriding logo has to pass before its
+// icons are generated out of it: of a canvas of logoProbeSide sides it has to paint at
+// least minLogoInk pixels. The edges of an antialiased shape alone never reach that.
+const (
+	logoProbeSide = 64
+	minLogoInk    = 12
+)
+
 // logoSvgs returns the SVG content the PWA icons are generated from: the configured
 // base64 override, reduced by 30%, which is then the source of every icon, or the
 // SVG files of CasaVue elsewhere - those keep the size they always had.
+//
+// An override which paints nothing is refused as well: the rasterizer knows no SVG
+// text, no <image> and no filters, and a logo which stays outside of its own canvas is
+// missed too, so such icons would be the theme color alone. The header keeps the
+// override, because a browser draws SVG text on its own.
+// shortcut: such a logo never reaches the icons; upgrade to laying the text out into
+// paths with a font engine, which would redraw it in a font of its own.
 func logoSvgs(customization Customization) (mainLogo string, smallLogo string) {
 	if override := shrinkLogoSvg(configuredLogoSvg(customization.Logo)); override != "" {
-		return override, override
+		if drawnPixels(override, logoProbeSide) >= minLogoInk {
+			return override, override
+		}
+		log.Error("Ignoring customization.logo for the PWA icons: nothing of it gets drawn (SVG text, <image> and filters are not rendered). Export the logo with its text converted to paths, e.g. in Inkscape Path > Object to Path.")
 	}
 	return readSvgFile(sourceLogoPath), readSvgFile(sourceSmallLogoPath)
+}
+
+// drawnPixels counts the pixels of the canvas an SVG paints over its own background.
+// The rasterizer only knows the SVG shapes - no text, no <image>, no filters - so it
+// answers with an empty canvas for a logo drawn out of those.
+func drawnPixels(svgContent string, sideLength int) int {
+	img := svgToRaster(svgContent, sideLength)
+	background, err := parseThemeColor(config.Customization.Colors.Theme)
+	if err != nil {
+		log.Error(err)
+		return 0
+	}
+	backgroundR, backgroundG, backgroundB := uint32(background.R), uint32(background.G), uint32(background.B)
+	ink := 0
+	for y := 0; y < sideLength; y++ {
+		for x := 0; x < sideLength; x++ {
+			if r, g, b, _ := img.At(x, y).RGBA(); r>>8 != backgroundR || g>>8 != backgroundG || b>>8 != backgroundB {
+				ink++
+			}
+		}
+	}
+	return ink
 }
 
 func convertSvgToFavicons(svgContent string) error {

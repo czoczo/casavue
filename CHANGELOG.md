@@ -5,8 +5,10 @@
 ## 0.1.5
 - App:
   - Every answer carries a `Content-Security-Policy` (`default-src 'self'`, images and icons from any origin), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`, so the dashboard cannot be framed and injected markup has no way to load.
+  - An own `customization.logo` which the icon generation paints nothing of is refused for the PWA icons instead of turning them into a plain theme color: the icons keep the logo of CasaVue and the log names the reason and the fix (SVG text, `<image>` and filters are not drawn, so the text of the logo has to be exported as paths, e.g. in Inkscape `Path > Object to Path`).
 - WebUI:
   - `customization.logo` is no longer inserted with `v-html`: the own logo is an `<img>`, so a `logo.svg` coming through the API cannot run scripts in the dashboard.
+  - The logo of the header stays inside its own box and centered next to the title whatever proportion it has: before, an overriding logo wider than 90px ran into the title and one filling the bar height hung below it. The title is centered on its cap height (`text-box`, where supported) so its letters and the logo line up.
   - The settings panel is a native `<dialog>`: the page behind it is blocked, the focus stays inside, `Esc` closes it and the focus returns to the button which opened it.
   - The brush opening the settings and the show/hide-all buttons are real buttons with names, and the status icons of an item are named (`Site unavailable`, `No TLS encryption`, `Invalid TLS certificate`, `Status unknown`) instead of being colour only.
   - The typed text of the search field and of the config box of the settings is readable on a device in dark mode: both have a hardcoded light background, so their text color is set too (and `color-scheme: light` for the widgets the browser draws inside the field); in dark mode it was white on white before.

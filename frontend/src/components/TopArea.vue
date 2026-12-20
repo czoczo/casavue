@@ -29,19 +29,27 @@ export default {
 #top {
   z-index: 999;
   display: flex;
+  align-items: center;
   background-color: var(--theme-color);
   height: 70px;
-  align-items: stretch;
 }
 
+/* the logo of any proportion stays inside its box and centered next to the title:
+   before, a wide override ran into the title and a tall one hung below the bar */
 #topLogo {
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 90px;
+  padding: 8px 6px 8px 8px;
 }
 
 #topLogo svg,
 #topLogo img {
-  max-height: 70px;
-  padding: 10px 6px 8px 8px;
+  max-width: 100%;
+  max-height: 100%;
 }
 
 #top svg path {
@@ -49,20 +57,23 @@ export default {
 }
 
 #title {
-  padding-top: 16px;
   color: var(--theme-color-contrast);
   /* 'Archivo Black' used to be fetched from Google Fonts; the heading is kept heavy
      without a third party request blocking the first paint */
   font-weight: 900;
   font-size: 48px;
-  width: 100%;
+  /* the leading a font adds above and below the letters is trimmed away, so the title
+     is centered on its cap height like the logo next to it (ignored where unsupported) */
+  text-box: trim-both cap alphabetic;
+  flex: 1;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 #iconsTopRight {
-  padding: 10px 10px 0px 0px;
+  padding-right: 10px;
   font-size: 1.4rem;
 }
 
@@ -78,7 +89,7 @@ export default {
 @media (max-width: 900px) {
   #title {
     font-size: 32px;
-    padding: 24px 0px 0px 8px;
+    padding-left: 8px;
   }
 }
 </style>
