@@ -58,8 +58,10 @@ export default {
 
 #title {
   color: var(--theme-color-contrast);
-  /* 'Archivo Black' used to be fetched from Google Fonts; the heading is kept heavy
-     without a third party request blocking the first paint */
+  /* shipped with the app in assets/fonts.css, heavy and narrow: a heading fetched from
+     another origin would fall to the Content-Security-Policy, and Arial Narrow is the
+     narrow fallback where the shipped file is not there yet */
+  font-family: "Roboto Condensed", "Arial Narrow", sans-serif;
   font-weight: 900;
   font-size: 48px;
   /* the leading a font adds above and below the letters is trimmed away, so the title
