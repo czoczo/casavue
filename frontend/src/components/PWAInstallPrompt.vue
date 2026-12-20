@@ -17,31 +17,32 @@
 export default {
   data: () => ({
     shown: false,
+    installEvent: null,
   }),
 
   beforeMount() {
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault()
-      this.installEvent = e
-      this.shown = true
-    })
+    window.addEventListener('beforeinstallprompt', this.onBeforeInstallPrompt)
+  },
+
+  beforeUnmount() {
+    window.removeEventListener('beforeinstallprompt', this.onBeforeInstallPrompt)
   },
 
   methods: {
+    onBeforeInstallPrompt(e) {
+      e.preventDefault()
+      this.installEvent = e
+      this.shown = true
+    },
+
     dismissPrompt() {
       this.shown = false
     },
 
     installPWA() {
       this.installEvent.prompt()
-      this.installEvent.userChoice.then((choice) => {
-        this.dismissPrompt() // Hide the prompt once the user's clicked
-        if (choice.outcome === 'accepted') {
-          // Do something additional if the user chose to install
-        } else {
-          // Do something additional if the user declined
-        }
-      })
+      // the answer is either way, the prompt is dismissed once it arrives
+      this.installEvent.userChoice.then(() => this.dismissPrompt())
     },
   }
 }
@@ -55,7 +56,6 @@ export default {
   left: 0;
   bottom: 0;
   width: 100%;
-  color: var(--theme-color-lowest);
   text-align: center;
   background-color: var(--base-color-light);
   -webkit-transition: background 1s;

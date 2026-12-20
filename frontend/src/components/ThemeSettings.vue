@@ -1,42 +1,42 @@
 <template>
-    <div id="settings">
-      <div class="iconsTopRight">
-        <button id="settingsClose" @click="$emit('show-settings', false)">
-          <font-awesome-icon icon="fa-solid fa-xmark" />
-        </button>
-      </div>
-      <h2>Theme color:</h2>
+    <dialog id="settings" aria-labelledby="settingsTitle" @close="$emit('show-settings', false)">
+      <!-- close() so that Esc, the backdrop and this button all end up in the same
+           @close handler and the platform returns the focus to the trigger -->
+      <button id="settingsClose" aria-label="Close theme settings" @click="$el.close()">
+        <font-awesome-icon icon="fa-solid fa-xmark" />
+      </button>
+      <h2 id="settingsTitle">Theme color:</h2>
       <div class="form-items">
-        <label>RGB:</label>
-        <input v-model="hex" @input="updateHSL" />
+        <label for="themeRgb">RGB:</label>
+        <input id="themeRgb" v-model="hex" @input="updateHSL" />
 
-        <label>Hue:</label>
-        <input type="range" min="0" max="359" v-model="hsl.h" @input="updateRGB" />
+        <label for="themeHue">Hue:</label>
+        <input type="range" id="themeHue" min="0" max="359" v-model="hsl.h" @input="updateRGB" />
 
-        <label>Saturation:</label>
-        <input type="range" min="0" max="100" v-model="hsl.s" @input="updateRGB" />
+        <label for="themeSaturation">Saturation:</label>
+        <input type="range" id="themeSaturation" min="0" max="100" v-model="hsl.s" @input="updateRGB" />
 
-        <label>Lightness:</label>
-        <input type="range" min="0" max="100" v-model="hsl.l" @input="updateRGB" />
+        <label for="themeLightness">Lightness:</label>
+        <input type="range" id="themeLightness" min="0" max="100" v-model="hsl.l" @input="updateRGB" />
       </div>
 
       <h2>Items look:</h2>
       <div class="form-items">
-        <label>Saturation:</label>
-        <input type="range" min="0" max="100" v-model="hsl.bgs" @input="updateRGB" />
+        <label for="itemsSaturation">Saturation:</label>
+        <input type="range" id="itemsSaturation" min="0" max="100" v-model="hsl.bgs" @input="updateRGB" />
 
-        <label>Lightness:</label>
+        <label for="itemsLightness">Lightness:</label>
         <div>
-          AUTO mode
+          <label for="lightnessAuto">AUTO mode</label>
           <span v-bind:class="lightnessAutoChecked ? 'modeOn' : 'modeOff'">{{ lightnessAutoChecked ? "🟢" : "🔴"  }}</span>
           <span id="autoCheckbox">
-            <input type="checkbox" id="checkbox" v-model="lightnessAutoChecked" @change="setLightnessAuto" />
+            <input type="checkbox" id="lightnessAuto" v-model="lightnessAutoChecked" @change="setLightnessAuto" />
           </span>
         </div>
 
         <label></label>
-        <input type="range" min="0" max="100" v-model="hsl.bgl" @input="updateRGB" :style="{visibility: lightnessAutoChecked ? 'hidden' : 'visible'}"/>
-        
+        <input type="range" id="itemsLightness" min="0" max="100" v-model="hsl.bgl" @input="updateRGB" :style="{visibility: lightnessAutoChecked ? 'hidden' : 'visible'}"/>
+
       </div>
       <hr>
       <div class="input-wrap">
@@ -44,7 +44,7 @@
 	<p>Use to persist customization changes.<br/>Copy and paste to CasaVue config.</p>
 	<textarea id="w3review" name="w3review" rows="5" cols="50" v-model="settingsConfig" readonly ></textarea>
       </div>
-    </div>
+    </dialog>
 </template>
 
 
@@ -70,6 +70,11 @@ export default {
       lightness: ${this.hsl.bgl}`;
     },
   },
+  mounted() {
+    // the platform gives the modal backdrop, the focus trap, the Esc key and the
+    // focus return to the trigger for free
+    this.$el.showModal()
+  },
   methods: {
     setLightnessAuto() {
       if (this.lightnessAutoChecked) {
@@ -92,15 +97,10 @@ export default {
 
 
 #settings {
-  z-index: 3;
   color: var(--base-color-contrast);
   background-color: var(--base-color-light);
   border: 1px var(--theme-color) solid;
   text-align: left;
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
   padding: 16px;
   box-shadow: 0 4px 8px 0 rgba(0, 0, 0, 0.2), 0 6px 20px 0 rgba(0, 0, 0, 0.19);
 }
@@ -126,20 +126,15 @@ export default {
   right: 15px;
 }
 
-input:focus {
-    outline: none;
-}
-      
 #autoCheckbox {
   float: right;
 }
 
 @media (max-width: 360px), (max-height: 588px) {
   #settings {
-    position: relative;
-    top: 0;
-    left: 0;
-    transform: none;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    overflow: auto;
   }
 }
 

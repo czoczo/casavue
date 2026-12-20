@@ -1,5 +1,6 @@
 <template>
-    <div v-if="logo" v-html="logo"></div>
+    <!-- the overriding logo is shown as an image, so that its markup cannot run here -->
+    <img v-if="logo" id="logo" :src="logo" alt="" />
     <svg v-else xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny" viewBox="0.00 0.00 637.00 555.00">
     <path fill="#07263c" d="
       M 314.84 0.00
@@ -152,9 +153,9 @@ export default {
     // CasaVue serves an overriding customization.logo next to index.html; without an
     // override there is no such file and the shipped SVG above stays in place. ?t=
     // keeps an override which was changed or removed out of the browser cache.
-    fetch(process.env.BASE_URL + 'logo.svg?t=' + Date.now())
-      .then((response) => (response.ok ? response.text() : ''))
-      .then((logo) => logo.includes('<svg') && (this.logo = logo))
+    const url = process.env.BASE_URL + 'logo.svg?t=' + Date.now()
+    fetch(url)
+      .then((response) => { if (response.ok) this.logo = url })
       .catch(() => {})
   },
 }

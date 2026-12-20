@@ -89,6 +89,10 @@ const updateRGB = () => {
   var c = hslToRgb(hsl.value.h, hsl.value.s, hsl.value.l);
   hex.value = rgbToHex(c['r'],c['g'],c['b']);
 
+  // the colour of the browser UI on mobile (vue.config.js only provides the start value)
+  const themeMeta = document.querySelector('meta[name="theme-color"]')
+  if (themeMeta) themeMeta.content = hex.value
+
   let bgl = hsl.value.bgl;
   // -1 == auto lightness mode
   if (bgl == -1 && window.matchMedia) {

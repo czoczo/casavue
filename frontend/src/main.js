@@ -3,7 +3,8 @@ import App from './App.vue'
 import './registerServiceWorker'
 
 /* import the fontawesome core */
-import { library } from '@fortawesome/fontawesome-svg-core'
+import { library, config } from '@fortawesome/fontawesome-svg-core'
+import '@fortawesome/fontawesome-svg-core/styles.css'
 
 /* import font awesome icon component */
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
@@ -33,6 +34,10 @@ library.add(faLockOpen)
 library.add(faCircleQuestion)
 library.add(faMinimize)
 library.add(faMaximize)
+
+// FA would inject the CSS of the icons at runtime; the Content-Security-Policy of the
+// server only allows the stylesheet shipped with the bundle
+config.autoAddCss = false
 
 //createApp(App)
 //.component('font-awesome-icon', FontAwesomeIcon)

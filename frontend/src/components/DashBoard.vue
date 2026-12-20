@@ -1,10 +1,10 @@
 <template>
   <div id="toolbox">
-  <input id="searchInput" v-model="searchText" placeholder="Search by name" autofocus /> | 
-  <button @click="showAllNamespaces">
+  <input id="searchInput" type="search" v-model="searchText" placeholder="Search by name" aria-label="Search by name" autofocus /> | 
+  <button aria-label="Show all namespaces" @click="showAllNamespaces">
     <font-awesome-icon icon="fa-solid fa-maximize" />
   </button>
-  <button @click="hideAllNamespaces">
+  <button aria-label="Hide all namespaces" @click="hideAllNamespaces">
     <font-awesome-icon icon="fa-solid fa-minimize" />
   </button>
   </div>
@@ -18,13 +18,13 @@
         <div class="namespace-name">{{ namespace }}</div>
         <div class="input-wrap">
           <label class="switch">
-            <input type="checkbox" v-model="visibleNamespaces[namespace]">
+            <input type="checkbox" v-model="visibleNamespaces[namespace]" :aria-label="'Show ' + namespace + ' items'">
             <span class="slider round"></span>
           </label>
         </div>
       </div>
 
-      <div class="namespace-items" v-bind:class="{'hidden': !isNamespaceVisible(namespace)}">
+      <div class="namespace-items" :hidden="!isNamespaceVisible(namespace)">
         <NamespaceItem v-for="item in groupedData[namespace]" :key="item.name" :item="item" :itemsStatus="itemsStatus" />
       </div>
 
@@ -41,13 +41,14 @@ import NamespaceItem from './NamespaceItem.vue'
 export default {
   data() {
     return {
-      /*apiBaseUrl: process.env.NODE_ENV === 'development' ? 'http://localhost:3001/apiv1' : './api/v1',*/
-      apiBaseUrl: process.env.NODE_ENV === 'development' ? './api/v1' : './api/v1',
+      apiBaseUrl: './api/v1',
       data: {},
       searchText: '',
       visibleNamespaces: {},
       itemsStatus: {},
       refreshCounter: 0,
+      fetching: false,
+      refresh: null,
     };
   },
 
@@ -107,6 +108,12 @@ export default {
   },
   methods: {
     fetchData() {
+      // a cycle may outlive the interval (a status check waits for the ingress), and a
+      // tab in the background does not need refreshing
+      if (this.fetching || document.hidden) {
+        return
+      }
+      this.fetching = true
       axios.get(`${this.apiBaseUrl}`)
         .then(response => {
           this.data = response.data;
@@ -136,8 +143,8 @@ export default {
         })
         .catch(error => {
           console.error('Error fetching data:', error);
-        });
-
+        })
+        .finally(() => { this.fetching = false });
     },
     hideAllNamespaces() {
       Object.keys(this.visibleNamespaces).forEach((namespace) => {
@@ -155,15 +162,14 @@ export default {
 
 
 
-    async checkSiteAvailability() {
-      for (const item in this.itemsStatus) {
-        try {
-          const response = await axios.head('/statusCheck/?item=' + encodeURIComponent(item));
-          this.updateSiteStatus(item, response.status);
-        } catch (error) {
-          this.updateSiteStatus(item, error.response ? error.response.status : 'unknown');
-        }
-      }
+    // the checks run in parallel: awaited one after another they could not finish before
+    // the next cycle started
+    checkSiteAvailability() {
+      return Promise.all(Object.keys(this.itemsStatus).map(item =>
+        axios.head('/statusCheck/?item=' + encodeURIComponent(item))
+          .then(response => this.updateSiteStatus(item, response.status))
+          .catch(error => this.updateSiteStatus(item, error.response ? error.response.status : 'unknown'))
+      ));
     },
     updateSiteStatus(name, status) {
       if (!this.itemsStatus[name]) {
@@ -182,7 +188,10 @@ export default {
   created() {
     this.fetchData();
     // Fetch data every 5 seconds
-    setInterval(this.fetchData, 5000);
+    this.refresh = setInterval(this.fetchData, 5000);
+  },
+  beforeUnmount() {
+    clearInterval(this.refresh);
   },
 };
 </script>
@@ -217,23 +226,26 @@ a:active { text-decoration: none; }
      (--shadow-2 reaches ~22px below a card) is cut without this padding */
   padding: 12px 12px 22px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(480px, 1fr));
+  /* min(): below 480px of available width a 480px track would not fit and the box would
+     scroll sideways instead of shrinking */
+  grid-template-columns: repeat(auto-fill, minmax(min(480px, 100%), 1fr));
 }
 
 .namespace-container {
   margin: 4px;
 }
 
-.namespace-items {
-  transform: scaleY(1);
+/* not `.namespace-items { display: grid }` + a class for the collapsed state: the hidden
+   attribute of the platform removes the subtree from the accessibility tree and the tab
+   order, and an author display rule would win over it */
+.namespace-items:not([hidden]) {
   display: grid;
   grid-template-columns: repeat(var(--col-count,2),minmax(0,1fr));
 }
 
-.hidden {
-  max-height: 0;
-  transform: scaleY(0);
-}
+/* shortcut: collapsed namespaces use the hidden attribute (display: none), so the
+   collapse is not animated; upgrade with @starting-style + transition-behavior if the
+   animation is wanted */
 
 .namespace-header {
   padding: 5px;

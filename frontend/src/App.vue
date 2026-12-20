@@ -62,9 +62,8 @@ export default {
 
   --theme-color-hsl: var(--theme-color-h), var(--theme-color-s), var(--theme-color-l);
   --theme-color: hsl(var(--theme-color-hsl));
-  /* Waiting for mature compatibility. Variable calculated in JS
-     https://developer.mozilla.org/en-US/docs/Web/CSS/mod#browser_compatibility
-  --theme-color-contrast: hsl(var(--theme-color-h), 0%, mod(calc(calc(calc(var(--theme-color-l) - 50%) / 10) + 100%), 100%));*/ 
+  /* the *-contrast variables below get their final value from JS (colorsHandling.js);
+     CSS mod()/contrast-color() were not available across browsers when this was written */
   --theme-color-contrast: #e0f3ff;
   --base-color-contrast: #00121f;
 
@@ -75,14 +74,6 @@ export default {
   --base-color-hsl: var(--base-color-h), var(--base-color-s), var(--base-color-l);
   --base-color: hsl(var(--base-color-hsl));
   --base-color-light: hsl(var(--base-color-h), var(--base-color-s), calc(var(--base-color-l) + 10%));
-  /*--base-color-light: light-dark(hsl(var(--base-color-h), var(--base-color-s), 90%), hsl(var(--base-color-h), var(--base-color-s), 20%));
-  color-scheme: light dark;/*
-
-  /* Waiting for mature compatibility. Variable calculated in JS
-     https://developer.mozilla.org/en-US/docs/Web/CSS/mod#browser_compatibility
-  --base-color-contrast: hsl(var(--base-color-h), var(--base-color-s), max(min(mod(calc(var(--base-color-l) + 50%), 100%), 85%), 10%));
-  --base-text-color: hsl(var(--base-color-h), var(--base-color-s), max(min(mod(calc(var(--base-color-l) + 50%), 100%), 85%), 10%));*/
-  /*--base-text-color: #65acdc;*/
 
   --theme-color-10: hsla(var(--theme-color-hsl), .1);
   --theme-color-20: hsla(var(--theme-color-hsl), .2);
@@ -100,10 +91,27 @@ export default {
   --shadow-2: 0 2px 6px rgb(0 0 0 / .14), 0 10px 24px rgb(0 0 0 / .18);
 }
 
-@import url('https://fonts.googleapis.com/css?family=Archivo+Black');
-
 * {
   box-sizing: border-box;
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+input[type="checkbox"] {
+  accent-color: var(--theme-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 body {

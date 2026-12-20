@@ -24,7 +24,6 @@ export default {
   left: 0;
   bottom: 0;
   width: 100%;
-  color: var(--theme-color-lowest);
   text-align: center;
   background-color: var(--base-color-light);
   -webkit-transition: background 1s;

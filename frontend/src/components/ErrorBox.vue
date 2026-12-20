@@ -27,8 +27,6 @@
   justify-content: center;
   width: 400px;
   color: var(--theme-color-40);
-  /*border: 4px dashed var(--theme-color);
-  border-radius: 30px;*/
 }
 
 #error-box-text {

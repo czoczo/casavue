@@ -2,28 +2,30 @@
   <a class="item" target="_blank" :href="item.data.url">
     <div class="item-content">
       <div class="image-container">
-        <img :src="item.data.iconURL" alt="🖻" />
+        <img :src="item.data.iconURL" alt="" loading="lazy" decoding="async" />
       </div>
       <div class="item-text">
         <div class="item-name">{{ getItemName(item) }}</div>
         <div class="item-description">{{ item.data.description }}</div>
       </div>
       <div class="circle-status">
-        <div class="status-icon" v-if="! isTLS(item.data.url)">
+        <!-- role and name make the state readable; the tooltip stays as the visual hint.
+             role="img" keeps the tooltip text from being announced next to the name -->
+        <div class="status-icon" role="img" aria-label="No TLS encryption" v-if="! isTLS(item.data.url)">
           <font-awesome-icon icon="fa-solid fa-lock-open" />
           <span class="tooltiptext">No TLS encryption</span>
         </div>
-        <div class="status-icon" v-if="isSiteUnavailable(item.name)">
+        <div class="status-icon" role="img" aria-label="Site unavailable" v-if="isSiteUnavailable(item.name)">
           <font-awesome-icon icon="fa-solid fa-exclamation-triangle" />
           <span class="tooltiptext">Site unavailable</span>
         </div>
-        <div class="status-icon" v-if="isCertificateInvalid(item.name)">
+        <div class="status-icon" role="img" aria-label="Invalid TLS certificate" v-if="isCertificateInvalid(item.name)">
           <font-awesome-icon icon="fa-solid fa-exclamation-triangle" />
           <span class="tooltiptext">Invalid TLS certificate</span>
         </div>
-        <div class="status-icon" v-if="isStatusUnavailable(item.name)">
+        <div class="status-icon" role="img" aria-label="Status unknown" v-if="isStatusUnavailable(item.name)">
           <font-awesome-icon icon="fa-solid fa-circle-question" />
-          <span class="tooltiptext">Status unknow</span>
+          <span class="tooltiptext">Status unknown</span>
         </div>
       </div>
     </div>
@@ -32,14 +34,6 @@
 
 <script>
 export default {
-  data() {
-    return {
-      staticMode: false
-    };
-  },
-  mounted() {
-    this.staticMode = this.config.staticMode;
-  },
   props: {
     item: Object,
     itemsStatus: Object,
@@ -48,14 +42,15 @@ export default {
     isTLS(url) {
       return url.startsWith('https');
     },
-    isStatusUnavailable(status) {
-      return (!this.config.staticMode) && this.itemsStatus[status].status == 'gray';
+    // the status of a removed item is gone before the card is unmounted, hence ?.
+    isStatusUnavailable(name) {
+      return (!this.config.staticMode) && this.itemsStatus[name]?.status == 'gray';
     },
-    isSiteUnavailable(status) {
-      return this.itemsStatus[status].status == 'red';
+    isSiteUnavailable(name) {
+      return this.itemsStatus[name]?.status == 'red';
     },
-    isCertificateInvalid(status) {
-      return this.itemsStatus[status].status == 'badcert';
+    isCertificateInvalid(name) {
+      return this.itemsStatus[name]?.status == 'badcert';
     },
     getItemName(item) {
       // the backend resolves the displayed name: annotation override, then the
@@ -80,7 +75,6 @@ export default {
   display: flex;
   position: relative;
   justify-content: space-between;
-  color: var(--theme-color-lowest);
   height: 100%;
 }
 
@@ -90,7 +84,6 @@ export default {
   background-color: color-mix(in srgb, var(--base-color-light), var(--theme-color) 12%);
   box-shadow: var(--shadow-2);
 }
-/*.item.item-content.circle-status svg{*/
 .item:hover svg{
   stroke: var(--theme-color-50);
 }
@@ -98,6 +91,7 @@ export default {
 .image-container {
   margin-right: 14px;
   flex: 0 0 auto; /* Make sure the image container doesn't grow */
+  height: 50px; /* reserved box, so a late icon does not move the card's text */
   display: flex;
   align-items: top;
 }

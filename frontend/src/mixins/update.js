@@ -1,8 +1,6 @@
 export default {
     data() {
       return {
-        // refresh variables
-        refreshing: false,
         registration: null,
         updateExists: false,
       }
@@ -11,14 +9,6 @@ export default {
     created() {
       // Listen for our custom event from the SW registration
       document.addEventListener('swUpdated', this.updateAvailable, { once: true })
-  
-      // Prevent multiple refreshes
-      //navigator.serviceWorker.addEventListener('controllerchange', () => {
-      //  if (this.refreshing) return
-      //  this.refreshing = true
-      //  // Here the actual reload of the page occurs
-      //  window.location.reload()
-      //})
     },
   
     methods: {
@@ -37,7 +27,8 @@ export default {
         if (!this.registration || !this.registration.waiting) return
         // send message to SW to skip the waiting and activate the new SW
         this.registration.waiting.postMessage({ type: 'SKIP_WAITING' })
-        window.location.reload(true)
+        // reload(true) is a no-op in modern browsers, the cache is bypassed by the new SW
+        window.location.reload()
       },
     },
   }
