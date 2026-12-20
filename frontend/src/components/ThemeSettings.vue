@@ -119,6 +119,14 @@ export default {
   padding: 6px 4px 6px 40px;
 }
 
+/* the browser draws its own focus ring in the accent colour here, so it is blue in Chrome
+   and Edge and dark in Firefox; the ring is pulled inside the box because the field sits
+   on the dark toolbox, where a black ring would not be readable */
+#searchInput:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: -2px;
+}
+
 #w3review {
   /* paired colors: a hardcoded light background needs its own text color, dark mode would
      otherwise give white on #eee */
