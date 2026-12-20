@@ -9,6 +9,7 @@
   - `customization.logo` is no longer inserted with `v-html`: the own logo is an `<img>`, so a `logo.svg` coming through the API cannot run scripts in the dashboard.
   - The settings panel is a native `<dialog>`: the page behind it is blocked, the focus stays inside, `Esc` closes it and the focus returns to the button which opened it.
   - The brush opening the settings and the show/hide-all buttons are real buttons with names, and the status icons of an item are named (`Site unavailable`, `No TLS encryption`, `Invalid TLS certificate`, `Status unknown`) instead of being colour only.
+  - The typed text of the search field and of the config box of the settings is readable on a device in dark mode: both have a hardcoded light background, so their text color is set too (and `color-scheme: light` for the widgets the browser draws inside the field); in dark mode it was white on white before.
   - The keyboard focus is visible again (a global `input:focus { outline: none }` was removed), the sliders and both checkboxes of the settings have labels and the native controls follow the theme (`color-scheme`, `accent-color`).
   - A collapsed namespace uses the `hidden` attribute: its links were invisible but still in the tab order before.
   - The dashboard does not poll while its tab is in the background, waits for a finished round before starting the next one and checks all items in parallel (one status round of 39 items: 1.4 s -> 6 ms); its timer is stopped when the component goes away.
