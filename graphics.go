@@ -197,8 +197,9 @@ func logoSvg(override string) (string, error) {
 	return string(svg), nil
 }
 
-// logoScale is how much of its own canvas an overriding logo keeps of it before the
-// icons are generated out of it: an own SVG usually fills the canvas edge to edge.
+// logoScale is how much of its own canvas a logo keeps of it before the icons are
+// generated out of it: a logo usually fills the canvas edge to edge, its own as well as
+// the shipped one of CasaVue.
 const logoScale = 0.7
 
 var (
@@ -206,10 +207,10 @@ var (
 	svgTagRegex  = regexp.MustCompile(`(?s)<svg\b[^>]*>`)
 )
 
-// shrinkLogoSvg reduces an overriding logo by 30% before the icons are generated out
-// of it. Its content gets wrapped in one scaled <g> instead of the paths being
-// rewritten, so colors, gradients and the repainting of the icon generation keep
-// working. The viewBox is not used for the reduction either: an icon drawn in a
+// shrinkLogoSvg reduces a logo by 30% before the icons are generated out of it. Its
+// content gets wrapped in one scaled <g> instead of the paths being rewritten, so
+// colors, gradients and the repainting of the icon generation keep working. The viewBox
+// is not used for the reduction either: an icon drawn in a
 // viewBox with a negative origin ends up off the canvas of the raster graphics.
 // shortcut: an SVG without a viewBox (or with a viewBox which is not four numbers)
 // keeps its size, as there is no canvas to keep the logo centered in; upgrade to
@@ -284,7 +285,13 @@ const (
 
 // logoSvgs returns the SVG content the PWA icons are generated from: the configured
 // base64 override, reduced by 30%, which is then the source of every icon, or the
-// SVG files of CasaVue elsewhere - those keep the size they always had.
+// SVG files of CasaVue.
+//
+// The main logo of CasaVue gets the same reduction as an overriding one: it fills its
+// own canvas edge to edge, so the round crop Android applies to an adaptive icon (only
+// the central 72dp of the 108dp grid are shown, a radius of a third of the icon) cut
+// the edges of it. The small logo, which is the source of the favicons, keeps the size
+// it always had - the favicons are never cropped.
 //
 // An override which paints nothing is refused as well: the rasterizer knows no SVG
 // text, no <image> and no filters, and a logo which stays outside of its own canvas is
@@ -299,7 +306,7 @@ func logoSvgs(customization Customization) (mainLogo string, smallLogo string) {
 		}
 		log.Error("Ignoring customization.logo for the PWA icons: nothing of it gets drawn (SVG text, <image> and filters are not rendered). Export the logo with its text converted to paths, e.g. in Inkscape Path > Object to Path.")
 	}
-	return readSvgFile(sourceLogoPath), readSvgFile(sourceSmallLogoPath)
+	return shrinkLogoSvg(readSvgFile(sourceLogoPath)), readSvgFile(sourceSmallLogoPath)
 }
 
 // drawnPixels counts the pixels of the canvas an SVG paints over its own background.

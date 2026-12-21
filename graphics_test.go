@@ -94,6 +94,15 @@ func TestLogoSvgs(t *testing.T) {
 	if mainLogo == smallLogo {
 		t.Error("logo.svg and logo_small.svg must be different files")
 	}
+	// the PWA icons of the shipped logo get the same margin an overriding logo gets,
+	// so that the round crop of Android does not cut its edges; the favicons, which
+	// Android crops never, keep the logo at the size it always had
+	if mainLogo != shrinkLogoSvg(readSvgFile(sourceLogoPath)) {
+		t.Error("the PWA icons of the shipped logo have to be reduced like an overriding one")
+	}
+	if smallLogo != readSvgFile(sourceSmallLogoPath) {
+		t.Error("the source of the favicons must keep the size the shipped small logo has")
+	}
 
 	override := `<svg viewBox="0 0 100 100"><path fill="#000000" d="M10 10h80v80h-80z"/></svg>`
 	mainLogo, smallLogo = logoSvgs(Customization{Logo: b64(override)})
