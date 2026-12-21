@@ -154,10 +154,23 @@ func getContrastColor(inputColor string) string {
 	return adjustedColor
 }
 
-// logoSvgColor is the fill color the shipped logo SVGs are drawn with; the icon
-// generation swaps it for the contrast color of the theme. An overriding logo has to
-// use it as well to get recolored.
-const logoSvgColor = "#000000"
+// logoBlack matches the elements of a logo painted pure black: fill, stroke or a
+// gradient stop of #000 or #000000, any case, quoted either way. The logo of CasaVue is
+// drawn that way, and so is every logo exported without a theme in mind.
+// shortcut: the black of a style attribute (style="fill:#000") or of a <style> block,
+// the named color black and a path without any fill attribute are not matched; upgrade
+// to an SVG parser if such logos show up.
+var logoBlack = regexp.MustCompile(`(?i)\b(?:fill|stroke|stop-color)\s*=\s*["']#?(?:0{3}|0{6})["']`)
+
+// recolorLogo paints the pure black elements of a logo with the given color, which is
+// the color the header paints its title with: the logo of CasaVue is seen in that color
+// there, so an own logo does not disappear into the theme color. Only the value of the
+// color changes, every other color of a logo stays as it is.
+func recolorLogo(svg, color string) string {
+	return logoBlack.ReplaceAllStringFunc(svg, func(element string) string {
+		return element[:strings.Index(element, "=")] + `="` + color + `"`
+	})
+}
 
 // logoSvg decodes an SVG logo override from the configuration. An empty override
 // means "nothing configured". The wrapped base64 which terminals and YAML block
@@ -303,10 +316,46 @@ func drawnPixels(svgContent string, sideLength int) int {
 	return ink
 }
 
+// iconCornerRatio is how much of its side a generated icon rounds off, the same
+// proportion as rx="80" of the 637 canvas favicon.svg is drawn in.
+const iconCornerRatio = 0.125
+
+// iconBackground is the theme colored plate every icon is drawn on: a rounded square,
+// its radius in percent so that it keeps its proportion for the viewBox of an own logo
+// too. It goes right inside the root tag, so that it keeps covering the whole icon also
+// for a logo which is scaled down in a <g>.
+func iconBackground(themeColor string) string {
+	return fmt.Sprintf(`<rect width="100%%" height="100%%" rx="%v%%" ry="%v%%" fill="%s"/>`,
+		iconCornerRatio*100, iconCornerRatio*100, themeColor)
+}
+
+// roundIconCorners cuts the corners out of a rasterized icon, so that the theme colored
+// square of it becomes the rounded square of favicon.svg: nothing but alpha changes,
+// transparent outside the arc and softened over the one pixel it crosses.
+func roundIconCorners(img image.Image) image.Image {
+	b := img.Bounds()
+	side, radius := float64(b.Dx()), float64(b.Dx())*iconCornerRatio
+	rounded := imaging.Clone(img)
+	for y := 0; y < b.Dy(); y++ {
+		for x := 0; x < b.Dx(); x++ {
+			// signed distance of the pixel center from the rounded square, 0 on its edge
+			qx := math.Max(math.Abs(float64(x)+0.5-side/2)-(side/2-radius), 0)
+			qy := math.Max(math.Abs(float64(y)+0.5-side/2)-(side/2-radius), 0)
+			edge := math.Hypot(qx, qy) - radius
+			if edge <= -0.5 {
+				continue // wholly inside the rounded square
+			}
+			pixel := rounded.PixOffset(b.Min.X+x, b.Min.Y+y)
+			rounded.Pix[pixel+3] = uint8(float64(rounded.Pix[pixel+3]) * math.Min(math.Max(0.5-edge, 0), 1))
+		}
+	}
+	return rounded
+}
+
 func convertSvgToFavicons(svgContent string) error {
 	themeColor := config.Customization.Colors.Theme
 	contrastColor := getContrastColor(themeColor)
-	svgContent = strings.ReplaceAll(svgContent, `fill="`+logoSvgColor+`"`, fmt.Sprintf(`fill="%s"`, contrastColor))
+	svgContent = recolorLogo(svgContent, contrastColor)
 
 	// Save the modified SVG content to a new file at 'dist/img/icons/safari-pinned-tab.svg'
 	err := ioutil.WriteFile(pwaIconsFolderPath+"/safari-pinned-tab.svg", []byte(svgContent), 0644)
@@ -314,10 +363,8 @@ func convertSvgToFavicons(svgContent string) error {
 		return fmt.Errorf("error saving modified SVG: %v", err)
 	}
 
-	// The background of the favicon goes right inside the root tag, so that it keeps
-	// covering the whole icon also for a logo which is scaled down in a <g>
 	if start := svgTagRegex.FindStringIndex(svgContent); start != nil {
-		svgContent = svgContent[:start[1]] + `<rect width="100%" height="100%" rx="80" ry="80" fill="` + themeColor + `"/>\n` + svgContent[start[1]:]
+		svgContent = svgContent[:start[1]] + iconBackground(themeColor) + "\n" + svgContent[start[1]:]
 	}
 
 	// Save the modified SVG content to a new file at 'dist/img/favicon.svg'
@@ -326,7 +373,7 @@ func convertSvgToFavicons(svgContent string) error {
 		return fmt.Errorf("error saving modified SVG: %v", err)
 	}
 
-	img := svgToRaster(svgContent, 32)
+	img := roundIconCorners(svgToRaster(svgContent, 32))
 
 	file, err := os.Create(faviconPath)
 	if err != nil {
@@ -341,8 +388,7 @@ func convertSvgToFavicons(svgContent string) error {
 }
 
 func convertSvgToPng(svgContent string, pngPath string, sideLength int) error {
-	// Replace color occurrences
-	replacedContent := strings.Replace(svgContent, logoSvgColor, getContrastColor(config.Customization.Colors.Theme), -1)
+	replacedContent := recolorLogo(svgContent, getContrastColor(config.Customization.Colors.Theme))
 	img := svgToRaster(replacedContent, sideLength)
 
 	// Resize the image to add padding (15% of side length)
@@ -356,8 +402,9 @@ func convertSvgToPng(svgContent string, pngPath string, sideLength int) error {
 	}
 	draw.Draw(canvas, canvas.Bounds(), &image.Uniform{bgColor}, image.Point{}, draw.Src)
 
-	// Center the image on a new square canvas (with the original side length)
-	square := imaging.PasteCenter(canvas, resizedImg)
+	// Center the image on a new square canvas (with the original side length) and round
+	// the corners of the icon like favicon.svg has them
+	square := roundIconCorners(imaging.PasteCenter(canvas, resizedImg))
 
 	// Create the output file
 	outputFile, err := os.Create(pngPath)

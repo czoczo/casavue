@@ -7,8 +7,9 @@ customization:
   name: CasaVue
 
   # Own logo as a base64 encoded SVG (e.g. `base64 -w0 logo.svg`): source of the
-  # favicons, the PWA icons and the dashboard header logo. Its "#000000" is repainted
-  # with the theme contrast color. Convert the text of the logo to paths first (in
+  # favicons, the PWA icons and the dashboard header logo. Its pure black ("#000",
+  # "#000000") is repainted with the color of the dashboard title, like the logo of
+  # CasaVue is. Convert the text of the logo to paths first (in
   # Inkscape: Path > Object to Path): a browser draws SVG text in the header, the icon
   # generation does not draw it at all and its icons stay the CasaVue ones.
   # logo: PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmci... 

@@ -75,18 +75,32 @@ func TestIconURLsAreStampedWithTheirContent(t *testing.T) {
 
 // The header of the dashboard draws an overriding customization.logo, so the logo has
 // to be served next to index.html - reduced like the icons are not, the header keeps
-// its own padding.
+// its own padding. Its pure black has to be repainted here: the header shows the logo as
+// an <img>, so it gets the color of the title like the logo of CasaVue does.
 func TestOverriddenLogoIsServedToTheHeader(t *testing.T) {
 	original := logoSvgPath
 	logoSvgPath = t.TempDir() + "/logo.svg"
 	defer func() { logoSvgPath = original }()
 
-	logo := `<svg viewBox="0 0 100 100"><path/></svg>`
-	writeOverriddenLogo(Customization{Logo: base64.StdEncoding.EncodeToString([]byte(logo))})
-	if written, err := os.ReadFile(logoSvgPath); err != nil {
-		t.Errorf("an overriding logo has to be served: %v", err)
-	} else if string(written) != logo {
-		t.Errorf("the header gets the logo as it was configured, got %s", written)
+	customization := Customization{Logo: base64.StdEncoding.EncodeToString([]byte(
+		`<svg viewBox="0 0 100 100"><path fill="#000"/><path fill="#123456"/></svg>`))}
+	customization.Colors.Theme = "#deaded"
+	contrast := getContrastColor(customization.Colors.Theme)
+
+	written := func() string {
+		content, err := os.ReadFile(logoSvgPath)
+		if err != nil {
+			t.Fatalf("an overriding logo has to be served: %v", err)
+		}
+		return string(content)
+	}
+
+	writeOverriddenLogo(customization)
+	if got := written(); !strings.Contains(got, `fill="`+contrast+`"`) || strings.Contains(got, `fill="#000"`) {
+		t.Errorf("the pure black of the logo has to become the color of the title %s, got %s", contrast, got)
+	}
+	if !strings.Contains(written(), `fill="#123456"`) {
+		t.Errorf("every other color of the logo has to stay, got %s", written())
 	}
 
 	writeOverriddenLogo(Customization{})

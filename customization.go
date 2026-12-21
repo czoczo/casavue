@@ -61,7 +61,9 @@ var logoSvgPath = compiledVuePath + "/logo.svg"
 
 // writeOverriddenLogo serves an overriding customization.logo to the header of the
 // dashboard, which draws the logo of CasaVue itself as long as no such file is there.
-// The file is not reduced like the icons are: the header keeps its own padding.
+// The file is not reduced like the icons are: the header keeps its own padding. Its
+// pure black is repainted here: the header shows the logo as an <img>, so nothing there
+// gives it the color of the title the way the CSS gives it to the logo of CasaVue.
 func writeOverriddenLogo(customization Customization) {
 	override := configuredLogoSvg(customization.Logo)
 	if override == "" {
@@ -71,7 +73,7 @@ func writeOverriddenLogo(customization Customization) {
 		}
 		return
 	}
-	if err := atomicReplace(logoSvgPath, []byte(override)); err != nil {
+	if err := atomicReplace(logoSvgPath, []byte(recolorLogo(override, getContrastColor(customization.Colors.Theme)))); err != nil {
 		log.Error("Error writing ", logoSvgPath, ": ", err)
 	}
 }

@@ -3,8 +3,10 @@ package main
 import (
 	"encoding/base64"
 	"encoding/json"
+	ico "github.com/biessek/golang-ico"
 	"image"
 	"image/color"
+	"os"
 	"strings"
 	"testing"
 )
@@ -85,15 +87,15 @@ func TestLogoSvgs(t *testing.T) {
 
 	mainLogo, smallLogo := logoSvgs(Customization{})
 	for _, svg := range []string{mainLogo, smallLogo} {
-		if !strings.Contains(svg, `fill="`+logoSvgColor+`"`) {
-			t.Errorf("shipped logo is not painted with %s, the icons would stay uncolored", logoSvgColor)
+		if !strings.Contains(svg, `fill="#000000"`) {
+			t.Errorf("shipped logo is not painted with %s, the icons would stay uncolored", "#000000")
 		}
 	}
 	if mainLogo == smallLogo {
 		t.Error("logo.svg and logo_small.svg must be different files")
 	}
 
-	override := `<svg viewBox="0 0 100 100"><path fill="` + logoSvgColor + `" d="M10 10h80v80h-80z"/></svg>`
+	override := `<svg viewBox="0 0 100 100"><path fill="#000000" d="M10 10h80v80h-80z"/></svg>`
 	mainLogo, smallLogo = logoSvgs(Customization{Logo: b64(override)})
 	if mainLogo != shrinkLogoSvg(override) || smallLogo != shrinkLogoSvg(override) {
 		t.Errorf("favicons have to be generated from an overriding logo: %q, %q", mainLogo, smallLogo)
@@ -106,7 +108,7 @@ func TestLogoSvgsRefusesWhatIsNotDrawn(t *testing.T) {
 	b64 := func(svg string) string { return base64.StdEncoding.EncodeToString([]byte(svg)) }
 	config.Customization.Colors.Theme = "#e0f3ff"
 
-	text := `<svg viewBox="0 0 100 100"><text x="10" y="50" font-size="30" fill="` + logoSvgColor + `">LO</text></svg>`
+	text := `<svg viewBox="0 0 100 100"><text x="10" y="50" font-size="30" fill="#000000">LO</text></svg>`
 	if ink := drawnPixels(shrinkLogoSvg(text), logoProbeSide); ink >= minLogoInk {
 		t.Fatalf("SVG text is expected not to be drawn, got %d pixels of ink", ink)
 	}
@@ -116,8 +118,107 @@ func TestLogoSvgsRefusesWhatIsNotDrawn(t *testing.T) {
 		t.Error("a logo which paints nothing must not become the PWA icon")
 	}
 	for _, svg := range []string{mainLogo, smallLogo} {
-		if !strings.Contains(svg, `fill="`+logoSvgColor+`"`) {
+		if !strings.Contains(svg, `fill="#000000"`) {
 			t.Error("the icons fall back to the logo of CasaVue, which has to be repainted")
+		}
+	}
+}
+
+// An own logo painted with pure black has to get the color the header paints its title
+// with, like the logo of CasaVue does: #000 and #000000, in fill, stroke or a gradient
+// stop, and nothing which only looks nearly black.
+func TestRecolorLogo(t *testing.T) {
+	for _, svg := range []string{
+		`<path fill="#000000"/>`,
+		`<path fill="#000"/>`,
+		`<path fill='#000'/>`,
+		`<path FILL = "#000000"/>`,
+		`<g stroke="#000"><stop stop-color="#000000"/></g>`,
+	} {
+		got := recolorLogo(svg, "#efefef")
+		if !strings.Contains(got, `="#efefef"`) || strings.Contains(got, "000") {
+			t.Errorf("%s: got %s", svg, got)
+		}
+	}
+
+	for _, svg := range []string{
+		`<path fill="#050505"/>`, // nearly black stays
+		`<path fill="#0000ff"/>`, // not black at all
+		`<g style="fill:#000">`,  // a color inside a style attribute is not matched
+		`<path fill="black"/>`,   // nor the named color
+		`<rect x="#000"/>`,       // not a color of the logo
+	} {
+		if got := recolorLogo(svg, "#efefef"); got != svg {
+			t.Errorf("%s has to stay as it is, got %s", svg, got)
+		}
+	}
+}
+
+// The rendered favicon and the PWA icons are rounded squares of the theme color like
+// favicon.svg is, and not the whole square canvas they are drawn on.
+func TestRenderedIconsAreRoundedSquares(t *testing.T) {
+	originalTheme, originalIcons, originalFavicon := config.Customization.Colors.Theme, pwaIconsFolderPath, faviconPath
+	defer func() {
+		config.Customization.Colors.Theme, pwaIconsFolderPath, faviconPath = originalTheme, originalIcons, originalFavicon
+	}()
+	config.Customization.Colors.Theme = "#deaded"
+	dir := t.TempDir()
+	pwaIconsFolderPath, faviconPath = dir, dir+"/favicon.ico"
+
+	if err := convertSvgToFavicons(`<svg viewBox="0 0 100 100"><path fill="#000" d="M10 10h80v80h-80z"/></svg>`); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(faviconPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	favicon, err := ico.Decode(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertRoundedSquare(t, "favicon.ico", favicon)
+
+	// the radius of the background is a percentage, so that an own logo with a viewBox
+	// of its own gets the same rounding and not one of its own units
+	if svg := readStringFile(pwaIconsFolderPath + "/favicon.svg"); !strings.Contains(svg, `rx="12.5%"`) {
+		t.Errorf("the background of favicon.svg has to be a rounded square, got %s", svg[:min(200, len(svg))])
+	}
+
+	pngPath := dir + "/android-chrome-192x192.png"
+	if err := convertSvgToPng(readSvgFile(sourceLogoPath), pngPath, 192); err != nil {
+		t.Fatal(err)
+	}
+	pwaIcon, err := os.Open(pngPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pwaIcon.Close()
+	icon, _, err := image.Decode(pwaIcon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertRoundedSquare(t, pngPath, icon)
+}
+
+// assertRoundedSquare checks an icon to be transparent in its corners and painted in the
+// middle of its edges and of its canvas.
+func assertRoundedSquare(t *testing.T, name string, img image.Image) {
+	t.Helper()
+	b := img.Bounds()
+	if b.Dx() != b.Dy() {
+		t.Fatalf("%s: %dx%d is not square", name, b.Dx(), b.Dy())
+	}
+	for _, spot := range []struct {
+		x, y   int
+		opaque bool
+	}{
+		{0, 0, false}, {b.Dx() - 1, 0, false}, {0, b.Dy() - 1, false}, {b.Dx() - 1, b.Dy() - 1, false},
+		{b.Dx() / 2, 1, true}, {1, b.Dy() / 2, true}, {b.Dx() / 2, b.Dy() / 2, true},
+	} {
+		_, _, _, a := img.At(b.Min.X+spot.x, b.Min.Y+spot.y).RGBA()
+		if gotOpaque := a > 32768; gotOpaque != spot.opaque {
+			t.Errorf("%s at (%d,%d): alpha %d, opaque=%v, want %v", name, spot.x, spot.y, a>>8, gotOpaque, spot.opaque)
 		}
 	}
 }

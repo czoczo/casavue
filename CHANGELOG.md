@@ -6,6 +6,8 @@
 - App:
   - Every answer carries a `Content-Security-Policy` (`default-src 'self'`, images and icons from any origin), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`, so the dashboard cannot be framed and injected markup has no way to load.
   - An own `customization.logo` which the icon generation paints nothing of is refused for the PWA icons instead of turning them into a plain theme color: the icons keep the logo of CasaVue and the log names the reason and the fix (SVG text, `<image>` and filters are not drawn, so the text of the logo has to be exported as paths, e.g. in Inkscape `Path > Object to Path`).
+  - The pure black of an own logo - `#000` as well as `#000000`, in a fill, a stroke or a gradient stop - is repainted with the colour of the dashboard title, in the header too: the header shows an own logo as an `<img>`, so nothing recoloured it there before, and only `#000000` was recognised in the icons.
+  - The rendered favicon and PWA icons are rounded squares again, with the corners of their canvas left transparent like `favicon.svg` always had them; the radius of that SVG background is a percentage now, so an own logo with a small viewBox keeps the proportion instead of nearly a circle.
 - WebUI:
   - `customization.logo` is no longer inserted with `v-html`: the own logo is an `<img>`, so a `logo.svg` coming through the API cannot run scripts in the dashboard.
   - The logo of the header stays inside its own box and centered next to the title whatever proportion it has: before, an overriding logo wider than 90px ran into the title and one filling the bar height hung below it. The title is centered on its cap height (`text-box`, where supported) so its letters and the logo line up.
