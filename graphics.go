@@ -154,21 +154,29 @@ func getContrastColor(inputColor string) string {
 	return adjustedColor
 }
 
-// logoBlack matches the elements of a logo painted pure black: fill, stroke or a
-// gradient stop of #000 or #000000, any case, quoted either way. The logo of CasaVue is
-// drawn that way, and so is every logo exported without a theme in mind.
-// shortcut: the black of a style attribute (style="fill:#000") or of a <style> block,
-// the named color black and a path without any fill attribute are not matched; upgrade
-// to an SVG parser if such logos show up.
-var logoBlack = regexp.MustCompile(`(?i)\b(?:fill|stroke|stop-color)\s*=\s*["']#?(?:0{3}|0{6})["']`)
+// logoBlack and logoBlackStyle match the elements of a logo painted pure black: fill,
+// stroke or a gradient stop of #000 or #000000, any case. The logo of CasaVue is drawn
+// with an attribute of its own, an export from Inkscape or Illustrator carries the same
+// color inside a style attribute or a <style> block.
+// shortcut: the named color black, currentColor and a path without any fill at all (the
+// SVG default is black) are not matched; upgrade to an SVG parser if such logos show up.
+const logoColorName = `(?:fill|stop-color|stroke)`
+
+var (
+	logoBlack      = regexp.MustCompile(`(?i)\b` + logoColorName + `\s*=\s*["']#?(?:0{3}|0{6})["']`)
+	logoBlackStyle = regexp.MustCompile(`(?i)\b` + logoColorName + `\s*:\s*#?(?:0{3}|0{6})\b`)
+)
 
 // recolorLogo paints the pure black elements of a logo with the given color, which is
 // the color the header paints its title with: the logo of CasaVue is seen in that color
 // there, so an own logo does not disappear into the theme color. Only the value of the
 // color changes, every other color of a logo stays as it is.
 func recolorLogo(svg, color string) string {
-	return logoBlack.ReplaceAllStringFunc(svg, func(element string) string {
+	svg = logoBlack.ReplaceAllStringFunc(svg, func(element string) string {
 		return element[:strings.Index(element, "=")] + `="` + color + `"`
+	})
+	return logoBlackStyle.ReplaceAllStringFunc(svg, func(property string) string {
+		return property[:strings.Index(property, ":")] + ":" + color
 	})
 }
 

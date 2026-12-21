@@ -134,19 +134,24 @@ func TestRecolorLogo(t *testing.T) {
 		`<path fill='#000'/>`,
 		`<path FILL = "#000000"/>`,
 		`<g stroke="#000"><stop stop-color="#000000"/></g>`,
+		// the same black of an export from Inkscape or Illustrator: in a style attribute
+		`<path style="font-size:31.9px;line-height:125%;fill:#000000;stroke:#000;stroke-width:0.26px;fill-opacity:1"/>`,
+		// or in a <style> block, where a class of its own carries the color
+		`<style>.st0{fill:#000;stroke:#000000}</style>`,
 	} {
 		got := recolorLogo(svg, "#efefef")
-		if !strings.Contains(got, `="#efefef"`) || strings.Contains(got, "000") {
+		if !strings.Contains(got, "#efefef") || strings.Contains(got, "#000") {
 			t.Errorf("%s: got %s", svg, got)
 		}
 	}
 
 	for _, svg := range []string{
-		`<path fill="#050505"/>`, // nearly black stays
-		`<path fill="#0000ff"/>`, // not black at all
-		`<g style="fill:#000">`,  // a color inside a style attribute is not matched
-		`<path fill="black"/>`,   // nor the named color
-		`<rect x="#000"/>`,       // not a color of the logo
+		`<path fill="#050505"/>`,              // nearly black stays
+		`<path fill="#0000ff"/>`,              // not black at all
+		`<path fill="black"/>`,                // nor the named color
+		`<rect x="#000"/>`,                    // not a color of the logo
+		`<path style="stroke-width:0.26px"/>`, // a style attribute without a color
+		`<path style="fill:#0000ff"/>`,        // a color of its own in a style attribute
 	} {
 		if got := recolorLogo(svg, "#efefef"); got != svg {
 			t.Errorf("%s has to stay as it is, got %s", svg, got)
