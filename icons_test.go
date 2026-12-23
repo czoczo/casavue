@@ -262,6 +262,40 @@ func TestProxiedIconsKeepsLocalIconAddresses(t *testing.T) {
 	}
 }
 
+// The names of a dashboard are spelled with fewer dashes than the files of
+// the icon pack; the list the pack keeps of its own contents fills that gap.
+func TestPackTreeFindsNamesWithoutTheirDashes(t *testing.T) {
+	httpClient = newHttpClient(false)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			w.Write([]byte(`<html><head><title>Pi hole</title></head></html>`))
+		case "/tree.json":
+			w.Write([]byte(`{"svg":["pi-hole.svg"],"png":["pi-hole.png"],"webp":[]}`))
+		case "/svg/pi-hole.svg":
+			w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"/>`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	pack := iconPackURL
+	iconPackURL = server.URL + "/"
+	packTreeMu.Lock()
+	packTreeMap = nil // ask this server for the tree, the test proves the wiring
+	packTreeMu.Unlock()
+	defer func() { iconPackURL = pack }()
+
+	iconURL, icon := findIcon(&DashEntry{Name: "pihole"}, fetchSite(server.URL))
+	if icon == nil || icon.kind != "svg" {
+		t.Fatalf("got %s %+v, expected pi-hole.svg of the icon pack", iconURL, icon)
+	}
+	if iconURL != server.URL+"/svg/pi-hole.svg" {
+		t.Errorf("unexpected source %s", iconURL)
+	}
+}
+
 // A vector is the icon to want from a page, whatever the page announces next to
 // it and whatever the file name of the vector is called.
 func TestVectorIconWinsOverAnnouncedRasterOnes(t *testing.T) {

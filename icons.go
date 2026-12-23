@@ -26,6 +26,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -388,16 +389,72 @@ func pageURL(page *sitePage) string {
 }
 
 // packCandidates are the icons of the community icon pack named after the
-// application.
+// application, and next to every name also the file of the pack which
+// differs from it by dashes only, because that is how little of what a
+// dashboard knows an application is spelled against the pack: pihole finds
+// pi-hole.svg.
 func packCandidates(names []string) []iconCandidate {
+	tree := packTree()
 	var candidates []iconCandidate
-	for _, name := range names {
+	add := func(base string) {
 		candidates = append(candidates,
-			iconCandidate{url: iconPackURL + "svg/" + name + ".svg", kind: "svg", source: fromPack},
-			iconCandidate{url: iconPackURL + "png/" + name + ".png", kind: "png", source: fromPack},
+			iconCandidate{url: iconPackURL + "svg/" + base + ".svg", kind: "svg", source: fromPack},
+			iconCandidate{url: iconPackURL + "png/" + base + ".png", kind: "png", source: fromPack},
 		)
 	}
+	for _, name := range names {
+		add(name)
+		if dashed, ok := tree[strings.ReplaceAll(name, "-", "")]; ok {
+			add(dashed)
+		}
+	}
 	return candidates
+}
+
+var (
+	packTreeMu  sync.Mutex
+	packTreeMap map[string]string // dash-free name of a pack file to its name, nil until read
+)
+
+// packTree maps the names of the icon pack's files without their dashes to
+// the files themselves, from the list the pack keeps of its own contents.
+// The list is read once; a failure leaves it unread until a later crawl
+// tries again, the plain names are asked for as they were before it existed.
+// shortcut: never refreshed, a restart of CasaVue picks up icons the pack
+// gained meanwhile, no icon is lost until then.
+func packTree() map[string]string {
+	packTreeMu.Lock()
+	defer packTreeMu.Unlock()
+	if packTreeMap == nil {
+		packTreeMap = readPackTree()
+	}
+	return packTreeMap
+}
+
+func readPackTree() map[string]string {
+	treeURL := iconPackURL + "tree.json"
+	data, _, statusCode, err := getLimited(treeURL, maxPageBytes, iconRequestTimeout)
+	if err != nil || statusCode != http.StatusOK {
+		log.Debug("readPackTree: ", treeURL, ": ", err, " status ", statusCode)
+		return nil
+	}
+	var tree map[string][]string
+	if err := json.Unmarshal(data, &tree); err != nil {
+		log.Debug("readPackTree: ", treeURL, " is not JSON: ", err)
+		return nil
+	}
+	mapped := make(map[string]string, len(tree["svg"])+len(tree["png"]))
+	for _, kind := range []string{"svg", "png"} {
+		for _, file := range tree[kind] {
+			stem := strings.TrimSuffix(file, "."+kind)
+			key := strings.ReplaceAll(stem, "-", "")
+			if _, taken := mapped[key]; !taken {
+				mapped[key] = stem
+			}
+		}
+	}
+	log.Debug("readPackTree: ", len(mapped), " names of the icon pack")
+	return mapped
 }
 
 // nameCandidates are the names an application is known under, the most
