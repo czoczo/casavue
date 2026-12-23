@@ -39,11 +39,9 @@ const (
 	maxIconBytes     = 2 << 20
 	maxManifestBytes = 512 << 10
 
-	// how many downloads one item may spend looking for its icon. Only items
-	// without an obvious icon use the whole budget.
-	maxSiteIconFetches = 10
-	maxPackIconFetches = 10
-	maxPackNames       = 6
+	// how many downloads one item may spend looking for its icon
+	maxIconFetches = 20
+	maxPackNames   = 6
 
 	iconRequestTimeout = 10 * time.Second
 	// demo sites answer slowly and a site we do not reach at all is a lost icon
@@ -51,10 +49,11 @@ const (
 
 	// images smaller than this are spacers and tracking pixels, not icons
 	minIconDim = 14
-
-	// icon pack of the dashboard community, plain files, no icon service
-	iconPackURL = "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/"
 )
+
+// iconPackURL is the icon pack of the dashboard community, plain files, no
+// icon service. A variable so that a test can ask a server of its own.
+var iconPackURL = "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/"
 
 // Where a candidate was found. Only breaks ties between icons of a similar
 // size, better sources first.
@@ -333,36 +332,34 @@ func wellKnownCandidates(page *sitePage) []iconCandidate {
 
 // findIcon looks for the icon of an item and reports where it came from and
 // what its bytes are, so that the caller does not have to fetch it again.
+// The candidates of every source are ranked into one search which ends at a
+// vector or a picture over 128 px; the best picture seen on the way is
+// returned even when none fills a tile, because the smallest picture of an
+// application beats a generated avatar.
 func findIcon(item *DashEntry, page *sitePage) (string, *verifiedIcon) {
-	names := nameCandidates(item, page)
-
 	// a link to a code forge carries the icon of the forge, the name of the
 	// repository is the better lead to the icon of the application
 	repo := page != nil && isRepoLink(page.finalURL)
-	if repo {
-		if foundURL, icon := bestIcon(dedupe(packCandidates(names)), maxPackIconFetches); icon != nil {
-			return foundURL, icon
-		}
-	}
 
-	var candidates []iconCandidate
+	candidates := packCandidates(nameCandidates(item, page))
 	if page != nil {
-		candidates = append(candidates, page.candidates...)
-		if !repo {
-			candidates = append(candidates, manifestIcons(page.manifest)...)
-			if len(candidates) == 0 {
-				candidates = wellKnownCandidates(page)
+		if repo {
+			candidates = append(candidates, socialCards(page, page.candidates)...)
+		} else {
+			var site []iconCandidate
+			site = append(site, page.candidates...)
+			site = append(site, manifestIcons(page.manifest)...)
+			if len(site) == 0 {
+				site = wellKnownCandidates(page)
 			}
+			candidates = append(candidates, site...)
 		}
 	}
-	if repo {
-		return bestIcon(dedupe(socialCards(page, candidates)), maxSiteIconFetches)
+	foundURL, icon := bestIcon(dedupe(candidates), maxIconFetches)
+	if icon == nil {
+		log.Debug("findIcon: no icon of ", pageURL(page), " among ", len(candidates), " candidates")
 	}
-	if foundURL, icon := bestIcon(dedupe(candidates), maxSiteIconFetches); icon != nil {
-		return foundURL, icon
-	}
-	log.Debug("findIcon: no icon of ", pageURL(page), ", trying the icon pack")
-	return bestIcon(dedupe(packCandidates(names)), maxPackIconFetches)
+	return foundURL, icon
 }
 
 // socialCards keeps the pictures a page says of itself (og:image, twitter:image).
@@ -471,8 +468,9 @@ func firstDomainComponent(itemURL string) string {
 	return name
 }
 
-// bestIcon downloads candidates in the order of their chances and stops at the
-// first picture which fills a dashboard tile.
+// bestIcon downloads candidates in the order of their chances and stops at a
+// vector or a picture which fills a dashboard tile; the biggest verified
+// picture is returned even when none of them does.
 func bestIcon(candidates []iconCandidate, maxFetches int) (string, *verifiedIcon) {
 	sort.SliceStable(candidates, func(i, j int) bool {
 		return declaredScore(candidates[i]) > declaredScore(candidates[j])
@@ -495,10 +493,9 @@ func bestIcon(candidates []iconCandidate, maxFetches int) (string, *verifiedIcon
 		if score := verifiedScore(icon, candidate.source); best == nil || score > bestScore {
 			best, bestScore = icon, score
 		}
-		// 192 px or a vector fill a tile, paying for more candidates changes
-		// nothing; and a name hit in the curated icon pack is the application's
-		// icon, its other files are the same picture
-		if best.kind == "svg" || best.size >= 192 || candidate.source == fromPack {
+		// a vector or a picture over 128 px is a good icon of the application,
+		// anything else is only the best so far and worth looking further
+		if best.kind == "svg" || best.size > 128 {
 			break
 		}
 	}

@@ -140,7 +140,7 @@ func TestBestIconOfAPage(t *testing.T) {
 	}
 
 	candidates := append(page.candidates, manifestIcons(page.manifest)...)
-	iconURL, icon := bestIcon(dedupe(candidates), maxSiteIconFetches)
+	iconURL, icon := bestIcon(dedupe(candidates), maxIconFetches)
 	if icon == nil {
 		t.Fatalf("no icon found in %+v", candidates)
 	}
@@ -277,10 +277,18 @@ func TestVectorIconWinsOverAnnouncedRasterOnes(t *testing.T) {
 		case "/logo":
 			w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"/>`))
 		default:
+			if strings.HasPrefix(r.URL.Path, "/no-pack/") {
+				http.NotFound(w, r) // the icon pack has nothing for this app
+				return
+			}
 			w.Write(testPNG(t, 512))
 		}
 	}))
 	defer server.Close()
+
+	pack := iconPackURL
+	iconPackURL = server.URL + "/no-pack/"
+	defer func() { iconPackURL = pack }()
 
 	iconURL, icon := findIcon(&DashEntry{Name: "app"}, fetchSite(server.URL))
 	if icon == nil {
@@ -331,31 +339,63 @@ func TestNameCandidates(t *testing.T) {
 	}
 }
 
-// The first icon the pack has for an application is the one to take; asking
-// for its other files changes nothing and spends the fetch budget.
-func TestFirstPackHitStopsTheSearch(t *testing.T) {
+// A picture which does not fill a tile is only the best so far: the search
+// goes on and stops the moment a vector or a picture over 128 px turns up.
+func TestSmallHitDoesNotEndTheSearch(t *testing.T) {
 	httpClient = newHttpClient(false)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/svg/missing.svg":
 			http.NotFound(w, r)
-		case "/png/app.png":
+		case "/png/small.png":
 			w.Write(testPNG(t, 32))
-		default:
-			t.Errorf("asked for %s after the pack hit", r.URL.Path)
+		case "/png/big.png":
 			w.Write(testPNG(t, 256))
+		default:
+			t.Errorf("asked for %s after a picture over 128 px", r.URL.Path)
+			w.Write(testPNG(t, 512))
 		}
 	}))
 	defer server.Close()
 
 	candidates := []iconCandidate{
 		{url: server.URL + "/svg/missing.svg", kind: "svg", source: fromPack},
-		{url: server.URL + "/png/app.png", kind: "png", source: fromPack},
-		{url: server.URL + "/png/bigger.png", kind: "png", source: fromPack},
+		{url: server.URL + "/png/small.png", kind: "png", source: fromPack},
+		{url: server.URL + "/png/big.png", kind: "png", source: fromPack},
+		{url: server.URL + "/png/huge.png", kind: "png", source: fromPack},
 	}
-	_, icon := bestIcon(candidates, maxPackIconFetches)
-	if icon == nil || icon.size != 32 {
-		t.Errorf("got %+v, expected the pack's 32 px png", icon)
+	_, icon := bestIcon(candidates, maxIconFetches)
+	if icon == nil || icon.size != 256 {
+		t.Errorf("got %+v, expected the 256 px png", icon)
+	}
+}
+
+// The smallest picture of an application beats a generated avatar: a page
+// which only has a 16 px icon gets that icon, and nothing else.
+func TestSmallestIconBeatsAGeneratedAvatar(t *testing.T) {
+	httpClient = newHttpClient(false)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			w.Write([]byte(`<html><head><title>Tiny</title><link rel="icon" href="/favicon.png"></head></html>`))
+		case "/favicon.png":
+			w.Write(testPNG(t, 16))
+		default: // the icon pack has nothing for this application
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	pack := iconPackURL
+	iconPackURL = server.URL + "/no-pack/"
+	defer func() { iconPackURL = pack }()
+
+	iconURL, icon := findIcon(&DashEntry{Name: "tiny-app"}, fetchSite(server.URL))
+	if icon == nil || icon.size != 16 {
+		t.Fatalf("got %s %+v, expected the 16 px favicon", iconURL, icon)
+	}
+	if iconURL != server.URL+"/favicon.png" {
+		t.Errorf("unexpected source %s", iconURL)
 	}
 }
 
