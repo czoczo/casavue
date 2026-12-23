@@ -18,6 +18,7 @@ import (
 	_ "image/png"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path"
@@ -403,7 +404,10 @@ func packCandidates(names []string) []iconCandidate {
 }
 
 // nameCandidates are the names an application is known under, the most
-// specific ones first.
+// specific ones first: the name written for CasaVue, the name of the
+// dashboard item, the Helm labels, the name an ingress or HTTP route gives
+// the application in its host and the first word of the page the item links
+// to.
 func nameCandidates(item *DashEntry, page *sitePage) []string {
 	var names []string
 	add := func(name string) {
@@ -420,15 +424,17 @@ func nameCandidates(item *DashEntry, page *sitePage) []string {
 	}
 
 	repo := page != nil && isRepoLink(page.finalURL)
+	add(item.NameAnnotation)
 	if repo {
 		add(repoName(page.finalURL))
 	}
+	add(item.Name)
 	add(item.Labels["app.kubernetes.io/name"])
 	add(item.Labels["app.kubernetes.io/instance"])
-	add(item.Name)
 	if !repo {
-		// the first word of a forge page title is the name of the forge, and the
-		// icon pack has an icon of every forge in it
+		// the host and the first word of the page title of a code forge are the
+		// forge's own, and the icon pack has an icon of every forge in it
+		add(firstDomainComponent(item.URL))
 		add(firstWord(item.WebpageTitle))
 	}
 	// multi word names are written with dashes in the icon pack
@@ -443,6 +449,26 @@ func nameCandidates(item *DashEntry, page *sitePage) []string {
 		names = names[:maxPackNames]
 	}
 	return names
+}
+
+// firstDomainComponent is the first label of the host an item is served
+// under: an ingress or an HTTP route names every application after itself
+// there, jellyfin.home.example.com being the clearest of those.
+func firstDomainComponent(itemURL string) string {
+	parsed, err := url.Parse(strings.TrimSpace(itemURL))
+	if err != nil {
+		return ""
+	}
+	host := parsed.Hostname()
+	// an address carries no name, its first label would ask for "10" or "127"
+	if host == "" {
+		return ""
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return ""
+	}
+	name, _, _ := strings.Cut(host, ".")
+	return name
 }
 
 // bestIcon downloads candidates in the order of their chances and stops at the
@@ -469,8 +495,10 @@ func bestIcon(candidates []iconCandidate, maxFetches int) (string, *verifiedIcon
 		if score := verifiedScore(icon, candidate.source); best == nil || score > bestScore {
 			best, bestScore = icon, score
 		}
-		// 192 px or a vector fill a tile, paying for more candidates changes nothing
-		if best.kind == "svg" || best.size >= 192 {
+		// 192 px or a vector fill a tile, paying for more candidates changes
+		// nothing; and a name hit in the curated icon pack is the application's
+		// icon, its other files are the same picture
+		if best.kind == "svg" || best.size >= 192 || candidate.source == fromPack {
 			break
 		}
 	}

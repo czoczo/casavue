@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -300,27 +301,74 @@ func mustParse(t *testing.T, raw string) *url.URL {
 }
 
 func TestNameCandidates(t *testing.T) {
-	item := DashEntry{Name: "Home Assistant", Labels: map[string]string{"app.kubernetes.io/name": "homeassistant"}}
+	item := DashEntry{Name: "some-object-name", NameAnnotation: "Home Assistant",
+		URL: "https://ha.home.example.com:8443/", WebpageTitle: "Home Assistant Login",
+		Labels: map[string]string{"app.kubernetes.io/name": "homeassistant", "app.kubernetes.io/instance": "hass"}}
+	// the order is the one the icon pack is asked in; it ends at the limit of
+	// maxPackNames, which cuts the dash variant generated at the end
+	want := []string{"home assistant", "some-object-name", "homeassistant", "hass", "ha", "home"}
+	if names := nameCandidates(&item, nil); !slices.Equal(names, want) {
+		t.Errorf("got %v, expected %v", names, want)
+	}
+
 	repoURL, err := url.Parse("https://github.com/immich-app/immich#-demo")
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := nameCandidates(&item, &sitePage{finalURL: repoURL})
-	if names[0] != "immich" {
-		t.Errorf("the repository name must come first, got %v", names)
+	repo := nameCandidates(&DashEntry{Labels: map[string]string{"app.kubernetes.io/name": "homeassistant"}}, &sitePage{finalURL: repoURL})
+	if repo[0] != "immich" {
+		t.Errorf("the repository name must come first, got %v", repo)
 	}
-	if !hasToken(names, "homeassistant") || !hasToken(names, "home-assistant") {
-		t.Errorf("missing name variants: %v", names)
+	if len(repo) > maxPackNames {
+		t.Errorf("%v exceed the limit of %d names", repo, maxPackNames)
 	}
-	if !hasToken(nameCandidates(&DashEntry{Name: "Open Source Routing Machine (OSRM)"}, nil), "open-source-routing-machine-osrm") {
+	if !hasToken(nameCandidates(&DashEntry{NameAnnotation: "Open Source Routing Machine (OSRM)"}, nil), "open-source-routing-machine-osrm") {
 		t.Error("punctuation has to disappear from icon pack names")
 	}
-	forge := nameCandidates(&DashEntry{Name: "Wallos", WebpageTitle: "GitHub - ellite/Wallos: x"}, &sitePage{finalURL: mustParse(t, "https://github.com/ellite/wallos")})
+	forge := nameCandidates(&DashEntry{URL: "https://github.com/ellite/wallos", WebpageTitle: "GitHub - ellite/Wallos: x"}, &sitePage{finalURL: mustParse(t, "https://github.com/ellite/wallos")})
 	if hasToken(forge, "github") {
 		t.Errorf("a link to a forge must not ask for the icon of the forge: %v", forge)
 	}
-	if len(names) > maxPackNames {
-		t.Errorf("%v exceed the limit of %d names", names, maxPackNames)
+}
+
+// The first icon the pack has for an application is the one to take; asking
+// for its other files changes nothing and spends the fetch budget.
+func TestFirstPackHitStopsTheSearch(t *testing.T) {
+	httpClient = newHttpClient(false)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/svg/missing.svg":
+			http.NotFound(w, r)
+		case "/png/app.png":
+			w.Write(testPNG(t, 32))
+		default:
+			t.Errorf("asked for %s after the pack hit", r.URL.Path)
+			w.Write(testPNG(t, 256))
+		}
+	}))
+	defer server.Close()
+
+	candidates := []iconCandidate{
+		{url: server.URL + "/svg/missing.svg", kind: "svg", source: fromPack},
+		{url: server.URL + "/png/app.png", kind: "png", source: fromPack},
+		{url: server.URL + "/png/bigger.png", kind: "png", source: fromPack},
+	}
+	_, icon := bestIcon(candidates, maxPackIconFetches)
+	if icon == nil || icon.size != 32 {
+		t.Errorf("got %+v, expected the pack's 32 px png", icon)
+	}
+}
+
+func TestFirstDomainComponent(t *testing.T) {
+	for _, test := range []struct{ url, want string }{
+		{"https://jellyfin.home.example.com/", "jellyfin"},
+		{"http://portainer.lan:9443", "portainer"},
+		{"https://10.0.0.42:8080/", ""},
+		{"", ""},
+	} {
+		if got := firstDomainComponent(test.url); got != test.want {
+			t.Errorf("firstDomainComponent(%q) = %q, expected %q", test.url, got, test.want)
+		}
 	}
 }
 

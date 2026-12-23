@@ -92,12 +92,13 @@ func buildEntry(obj metav1.Object, host, protocol string) (DashEntry, bool) {
 	}
 
 	return DashEntry{
-		Namespace:   obj.GetNamespace(),
-		Name:        displayName(obj, nameOverride),
-		Description: description,
-		URL:         URL,
-		IconURL:     iconURL,
-		Labels:      obj.GetLabels(),
+		Namespace:      obj.GetNamespace(),
+		Name:           displayName(obj, nameOverride),
+		NameAnnotation: nameOverride,
+		Description:    description,
+		URL:            URL,
+		IconURL:        iconURL,
+		Labels:         obj.GetLabels(),
 	}, true
 }
 

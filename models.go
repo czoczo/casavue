@@ -12,13 +12,16 @@ import (
 // DashEntry represents the structure of each entry in the dashboard.
 
 type DashEntry struct {
-	Namespace    string            `json:"namespace"`
-	Name         string            `json:"name"`
-	Description  string            `json:"description"`
-	URL          string            `json:"url"`
-	WebpageTitle string            `json:"title"`
-	IconURL      string            `json:"iconURL"`
-	Labels       map[string]string `json:"labels"`
+	Namespace string `json:"namespace"`
+	Name      string `json:"name"`
+	// the casavue.app/name override on its own; the frontend already sees it
+	// as Name, it is kept only to be the first lead for the icon pack
+	NameAnnotation string            `json:"-"`
+	Description    string            `json:"description"`
+	URL            string            `json:"url"`
+	WebpageTitle   string            `json:"title"`
+	IconURL        string            `json:"iconURL"`
+	Labels         map[string]string `json:"labels"`
 }
 
 // thread safe store for items
